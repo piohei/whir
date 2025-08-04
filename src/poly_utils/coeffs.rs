@@ -9,6 +9,7 @@ use {
 
 use super::{dense::WhirDensePolynomial, evals::EvaluationsList};
 use crate::{ntt::wavelet_transform, poly_utils::multilinear::MultilinearPoint};
+use file_vec::{filevec, FileVec};
 
 /// Represents a multilinear polynomial in coefficient form with `num_variables` variables.
 ///
@@ -26,13 +27,22 @@ use crate::{ntt::wavelet_transform, poly_utils::multilinear::MultilinearPoint};
 /// - `coeffs[1]` → Coefficient of `X₂`
 /// - `coeffs[2]` → Coefficient of `X₁`
 /// - `coeffs[3]` → Coefficient of `X₀`
-#[derive(Default, Debug, Clone)]
+#[derive(Debug, Clone)]
 pub struct CoefficientList<F> {
     /// List of coefficients, stored in **lexicographic order**.
     /// For `n` variables, `coeffs.len() == 2^n`.
-    coeffs: Vec<F>,
+    coeffs: FileVec<F>,
     /// Number of variables in the polynomial.
     num_variables: usize,
+}
+
+impl<F> Default for CoefficientList<F> {
+    fn default() -> Self {
+        Self {
+            coeffs: filevec![],
+            num_variables: 0,
+        }
+    }
 }
 
 impl<F> CoefficientList<F>
@@ -98,17 +108,21 @@ where
     pub fn fold(&self, folding_randomness: &MultilinearPoint<F>) -> Self {
         let folding_factor = folding_randomness.num_variables();
         #[cfg(not(feature = "parallel"))]
-        let coeffs = self
-            .coeffs
-            .chunks_exact(1 << folding_factor)
-            .map(|coeffs| eval_multivariate(coeffs, &folding_randomness.0))
-            .collect();
+        let coeffs = FileVec::collect_with_capacity(
+            self.coeffs.len(),
+            self
+                .coeffs
+                .chunks_exact(1 << folding_factor)
+                .map(|coeffs| eval_multivariate(coeffs, &folding_randomness.0)),
+        );
         #[cfg(feature = "parallel")]
-        let coeffs = self
-            .coeffs
-            .par_chunks_exact(1 << folding_factor)
-            .map(|coeffs| eval_multivariate(coeffs, &folding_randomness.0))
-            .collect();
+        let coeffs = FileVec::par_collect_with_capacity(
+            self.coeffs.len(),
+            self
+                .coeffs
+                .par_chunks_exact(1 << folding_factor)
+                .map(|coeffs| eval_multivariate(coeffs, &folding_randomness.0)),
+        );
 
         Self {
             coeffs,
@@ -118,7 +132,7 @@ where
 }
 
 impl<F> CoefficientList<F> {
-    pub fn new(coeffs: Vec<F>) -> Self {
+    pub fn new(coeffs: FileVec<F>) -> Self {
         let len = coeffs.len();
         assert!(len.is_power_of_two());
         let num_variables = len.ilog2();
@@ -148,10 +162,12 @@ impl<F> CoefficientList<F> {
     #[cfg_attr(feature = "tracing", instrument(skip_all, fields(size = self.coeffs.len())))]
     pub fn to_extension<E: Field<BasePrimeField = F>>(self) -> CoefficientList<E> {
         CoefficientList::new(
-            self.coeffs
-                .into_iter()
-                .map(E::from_base_prime_field)
-                .collect(),
+            FileVec::collect_with_capacity(
+                self.coeffs.len(),
+                self.coeffs
+                    .into_iter()
+                    .map(E::from_base_prime_field),
+            )
         )
     }
 }
@@ -283,13 +299,14 @@ mod tests {
 
     use super::*;
     use crate::crypto::fields::{Field64, Field64_2};
+    use file_vec::filevec;
 
     type F = Field64;
     type E = Field64_2;
 
     #[test]
     fn test_evaluation_conversion() {
-        let coeffs = vec![F::from(22), F::from(5), F::from(10), F::from(97)];
+        let coeffs = filevec![F::from(22), F::from(5), F::from(10), F::from(97)];
         let coeffs_list = CoefficientList::new(coeffs.clone());
 
         let evaluations = EvaluationsList::from(coeffs_list);
@@ -305,7 +322,7 @@ mod tests {
 
     #[test]
     fn test_folding() {
-        let coeffs = vec![F::from(22), F::from(5), F::from(00), F::from(00)];
+        let coeffs = filevec![F::from(22), F::from(5), F::from(00), F::from(00)];
         let coeffs_list = CoefficientList::new(coeffs);
 
         let alpha = F::from(100);
@@ -322,10 +339,16 @@ mod tests {
     #[test]
     fn test_folding_and_evaluation() {
         let num_variables = 10;
-        let coeffs = (0..(1 << num_variables)).map(F::from).collect();
+        let coeffs = FileVec::collect_with_capacity(
+            1 << num_variables,
+            (0..(1 << num_variables)).map(F::from),
+        );
         let coeffs_list = CoefficientList::new(coeffs);
 
-        let randomness: Vec<_> = (0..num_variables).map(|i| F::from(35 * i as u64)).collect();
+        let randomness = FileVec::collect_with_capacity(
+            num_variables,
+            (0..num_variables).map(|i| F::from(35 * i as u64)),
+        );
         for k in 0..num_variables {
             let fold_part = randomness[0..k].to_vec();
             let eval_part = randomness[k..randomness.len()].to_vec();
@@ -343,7 +366,7 @@ mod tests {
 
     #[test]
     fn test_coefficient_list_initialization() {
-        let coeffs = vec![F::from(3), F::from(1), F::from(4), F::from(1)];
+        let coeffs = filevec![F::from(3), F::from(1), F::from(4), F::from(1)];
         let coeff_list = CoefficientList::new(coeffs.clone());
 
         // Check that the coefficients are stored correctly
@@ -359,7 +382,7 @@ mod tests {
         let coeff2 = F::from(3);
         let coeff3 = F::from(1);
 
-        let coeffs = vec![coeff0, coeff1, coeff2, coeff3];
+        let coeffs = filevec![coeff0, coeff1, coeff2, coeff3];
         let coeff_list = CoefficientList::new(coeffs);
 
         let x0 = F::from(2);
@@ -374,7 +397,11 @@ mod tests {
     #[test]
     fn test_folding_multiple_variables() {
         let num_variables = 3;
-        let coeffs: Vec<F> = (0..(1 << num_variables)).map(F::from).collect();
+        // let coeffs: Vec<F> = (0..(1 << num_variables)).map(F::from).collect();
+        let coeffs: FileVec<F> = FileVecUtil::collect_with_capacity(
+            1 << num_variables,
+            (0..(1 << num_variables)).map(F::from)
+        );
         let coeff_list = CoefficientList::new(coeffs);
 
         let fold_x1 = F::from(4);
@@ -401,7 +428,7 @@ mod tests {
         let coeff2 = F::from(7);
         let coeff3 = F::from(2);
 
-        let coeffs = vec![coeff0, coeff1, coeff2, coeff3];
+        let coeffs = filevec![coeff0, coeff1, coeff2, coeff3];
         let coeff_list = CoefficientList::new(coeffs);
 
         let evaluations = EvaluationsList::from(coeff_list);
@@ -416,7 +443,7 @@ mod tests {
     #[test]
     fn test_num_variables_and_coeffs() {
         // 8 = 2^3, so num_variables = 3
-        let coeffs = vec![F::from(1); 8];
+        let coeffs = filevec![F::from(1); 8];
         let coeff_list = CoefficientList::new(coeffs);
 
         assert_eq!(coeff_list.num_variables(), 3);
@@ -426,14 +453,14 @@ mod tests {
     #[test]
     #[should_panic]
     fn test_coefficient_list_empty() {
-        let _coeff_list = CoefficientList::<F>::new(vec![]);
+        let _coeff_list = CoefficientList::<F>::new(filevec![]);
     }
 
     #[test]
     #[should_panic]
     fn test_coefficient_list_invalid_size() {
         // 7 is not a power of two
-        let _coeff_list = CoefficientList::new(vec![F::from(1); 7]);
+        let _coeff_list = CoefficientList::new(filevec![F::from(1); 7]);
     }
 
     #[test]
@@ -441,7 +468,7 @@ mod tests {
         // Polynomial f(X) = 3 + 7X in base field
         let coeff0 = F::from(3);
         let coeff1 = F::from(7);
-        let coeffs = vec![coeff0, coeff1];
+        let coeffs = filevec![coeff0, coeff1];
         let coeff_list = CoefficientList::new(coeffs);
 
         let x = E::from(2); // Evaluation at x = 2 in extension field
@@ -454,7 +481,7 @@ mod tests {
     #[test]
     fn test_evaluate_at_extension_two_variables() {
         // Polynomial f(X₀, X₁) = 2 + 5X₀ + 3X₁ + 7X₀X₁
-        let coeffs = vec![
+        let coeffs = filevec![
             F::from(2), // Constant term
             F::from(5), // X₁ term
             F::from(3), // X₀ term
@@ -473,7 +500,7 @@ mod tests {
     #[test]
     fn test_evaluate_at_extension_three_variables() {
         // Polynomial: f(X₀, X₁, X₂) = 1 + 2X₂ + 3X₁ + 5X₁X₂ + 4X₀ + 6X₀X₂ + 7X₀X₁ + 8X₀X₁X₂
-        let coeffs = vec![
+        let coeffs = filevec![
             F::from(1), // Constant term (000)
             F::from(2), // X₂ (001)
             F::from(3), // X₁ (010)
@@ -507,7 +534,7 @@ mod tests {
     #[test]
     fn test_evaluate_at_extension_zero_polynomial() {
         // Zero polynomial f(X) = 0
-        let coeff_list = CoefficientList::new(vec![F::ZERO; 4]); // f(X₀, X₁) = 0
+        let coeff_list = CoefficientList::new(filevec![F::ZERO; 4]); // f(X₀, X₁) = 0
 
         let x0 = E::from(5);
         let x1 = E::from(7);
@@ -521,7 +548,7 @@ mod tests {
         // Polynomial: f(x) = 3 + 4x
         let c0 = F::from(3);
         let c1 = F::from(4);
-        let coeffs = vec![c0, c1];
+        let coeffs = filevec![c0, c1];
         let poly = CoefficientList::new(coeffs);
 
         let p0 = F::from(0);
@@ -550,7 +577,7 @@ mod tests {
         let c1 = F::from(2);
         let c2 = F::from(3);
         let c3 = F::from(4);
-        let coeffs = vec![c0, c1, c2, c3];
+        let coeffs = filevec![c0, c1, c2, c3];
         let poly = CoefficientList::new(coeffs);
 
         let p0 = F::from(0);
@@ -576,7 +603,7 @@ mod tests {
         let c1 = F::from(6);
         let c2 = F::from(7);
         let c3 = F::from(8);
-        let coeffs = vec![c0, c1, c2, c3];
+        let coeffs = filevec![c0, c1, c2, c3];
         let poly = CoefficientList::new(coeffs);
 
         let x = F::from(2);

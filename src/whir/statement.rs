@@ -11,6 +11,7 @@ use tracing::instrument;
 use crate::poly_utils::{
     coeffs::CoefficientList, evals::EvaluationsList, multilinear::MultilinearPoint,
 };
+use file_vec::filevec;
 
 /// Represents a weight function used in polynomial evaluations.
 ///
@@ -323,7 +324,7 @@ impl<F: Field> Statement<F> {
     /// - `F`: The combined sum `S`.
     #[cfg_attr(feature = "tracing", instrument(skip_all, fields(num_variables = self.num_variables(), num_constraints = self.constraints.len())))]
     pub fn combine(&self, challenge: F) -> (EvaluationsList<F>, F) {
-        let evaluations_vec = vec![F::ZERO; 1 << self.num_variables];
+        let evaluations_vec = filevec![F::ZERO; 1 << self.num_variables];
         let mut combined_evals = EvaluationsList::new(evaluations_vec);
         let (combined_sum, _) = self.constraints.iter().fold(
             (F::ZERO, F::ONE),
@@ -345,7 +346,7 @@ mod tests {
     use ark_ff::AdditiveGroup;
 
     use super::*;
-    use crate::{crypto::fields::Field64, utils::eval_eq};
+    use crate::{crypto::fields::Field64, utils::eval_eq, filevec};
 
     #[test]
     fn test_weights_evaluation() {
@@ -360,7 +361,7 @@ mod tests {
     #[test]
     fn test_weights_linear() {
         // Define a list of evaluation values
-        let evals = EvaluationsList::new(vec![
+        let evals = EvaluationsList::new(filevec![
             Field64::ONE,
             Field64::from(2),
             Field64::from(3),
@@ -377,7 +378,7 @@ mod tests {
         // Define polynomial evaluations at different points
         let e0 = Field64::from(3);
         let e1 = Field64::from(5);
-        let evals = EvaluationsList::new(vec![e0, e1]);
+        let evals = EvaluationsList::new(filevec![e0, e1]);
 
         // Define an evaluation weight at a specific point
         let point = MultilinearPoint(vec![Field64::ONE]);
@@ -394,12 +395,12 @@ mod tests {
         // Define polynomial evaluations
         let e0 = Field64::ONE;
         let e1 = Field64::from(2);
-        let evals = EvaluationsList::new(vec![e0, e1]);
+        let evals = EvaluationsList::new(filevec![e0, e1]);
 
         // Define linear weights
         let w0 = Field64::from(2);
         let w1 = Field64::from(3);
-        let weight_list = EvaluationsList::new(vec![w0, w1]);
+        let weight_list = EvaluationsList::new(filevec![w0, w1]);
         let weight = Weights::linear(weight_list);
 
         // Compute expected result manually
@@ -415,12 +416,12 @@ mod tests {
     #[test]
     fn test_accumulate_linear() {
         // Initialize an empty accumulator
-        let mut accumulator = EvaluationsList::new(vec![Field64::ZERO, Field64::ZERO]);
+        let mut accumulator = EvaluationsList::new(filevec![Field64::ZERO, Field64::ZERO]);
 
         // Define weights
         let w0 = Field64::from(2);
         let w1 = Field64::from(3);
-        let weight_list = EvaluationsList::new(vec![w0, w1]);
+        let weight_list = EvaluationsList::new(filevec![w0, w1]);
         let weight = Weights::linear(weight_list);
 
         // Define a multiplication factor
@@ -445,7 +446,7 @@ mod tests {
     #[test]
     fn test_accumulate_evaluation() {
         // Initialize an empty accumulator
-        let mut accumulator = EvaluationsList::new(vec![Field64::ZERO, Field64::ZERO]);
+        let mut accumulator = EvaluationsList::new(filevec![Field64::ZERO, Field64::ZERO]);
 
         // Define an evaluation point
         let point = MultilinearPoint(vec![Field64::ONE]);
@@ -472,7 +473,7 @@ mod tests {
         // Define weights
         let w0 = Field64::from(3);
         let w1 = Field64::from(5);
-        let weight_list = EvaluationsList::new(vec![w0, w1]);
+        let weight_list = EvaluationsList::new(filevec![w0, w1]);
         let weight = Weights::linear(weight_list);
 
         // Define sum constraint
@@ -508,7 +509,7 @@ mod tests {
         let w1 = Field64::from(2);
         let w2 = Field64::from(3);
         let w3 = Field64::from(4);
-        let weight_list1 = EvaluationsList::new(vec![w0, w1, w2, w3]);
+        let weight_list1 = EvaluationsList::new(filevec![w0, w1, w2, w3]);
         let weight1 = Weights::linear(weight_list1);
 
         // Define weights for second constraint (also 2 variables => 4 evaluations)
@@ -516,7 +517,7 @@ mod tests {
         let w5 = Field64::from(6);
         let w6 = Field64::from(7);
         let w7 = Field64::from(8);
-        let weight_list2 = EvaluationsList::new(vec![w4, w5, w6, w7]);
+        let weight_list2 = EvaluationsList::new(filevec![w4, w5, w6, w7]);
         let weight2 = Weights::linear(weight_list2);
 
         // Define sum constraints

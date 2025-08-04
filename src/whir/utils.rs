@@ -1,3 +1,4 @@
+use std::vec;
 use ark_crypto_primitives::merkle_tree::{Config, MultiPath};
 use ark_ff::FftField;
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
@@ -8,7 +9,7 @@ use spongefish::{
 };
 #[cfg(feature = "tracing")]
 use tracing::instrument;
-
+use file_vec::{filevec, FileVec};
 use crate::poly_utils::multilinear::MultilinearPoint;
 
 ///
@@ -22,14 +23,14 @@ pub(crate) fn compute_ood_response<F, ProverState, E>(
     ood_points: &[F],
     num_variables: usize,
     evaluate_fn: E,
-) -> ProofResult<Vec<F>>
+) -> ProofResult<FileVec<F>>
 where
     F: FftField,
     ProverState: FieldToUnitSerialize<F>,
     E: Fn(&MultilinearPoint<F>) -> F,
 {
     let num_samples = ood_points.len();
-    let mut ood_answers = Vec::<F>::with_capacity(ood_points.len());
+    let mut ood_answers = FileVec::with_capacity(ood_points.len());
 
     if num_samples > 0 {
         // Evaluate the function at each OOD point
@@ -56,19 +57,19 @@ pub(crate) fn sample_ood_points<F, ProverState, E>(
     num_samples: usize,
     num_variables: usize,
     evaluate_fn: E,
-) -> ProofResult<(Vec<F>, Vec<F>)>
+) -> ProofResult<(FileVec<F>, FileVec<F>)>
 where
     F: FftField,
     ProverState: FieldToUnitSerialize<F> + UnitToField<F>,
     E: Fn(&MultilinearPoint<F>) -> F,
 {
-    let mut ood_points = vec![F::ZERO; num_samples];
+    let mut ood_points = filevec![F::ZERO; num_samples];
     let ood_answers = if num_samples > 0 {
         // Generate OOD points from ProverState randomness
         prover_state.fill_challenge_scalars(&mut ood_points)?;
         compute_ood_response(prover_state, &ood_points, num_variables, evaluate_fn)?
     } else {
-        vec![]
+        FileVec::new()
     };
 
     Ok((ood_points, ood_answers))
@@ -123,8 +124,8 @@ pub trait DigestToUnitDeserialize<MerkleConfig: Config> {
 ///
 pub(crate) fn fma_stir_queries<F: ark_ff::Field>(
     scale_factor: F,
-    stir_queries: &[Vec<F>],
-    folded_queries: &mut [Vec<F>],
+    stir_queries: &[FileVec<F>],
+    folded_queries: &mut [FileVec<F>],
 ) {
     for (folded_vec, stir_vec) in folded_queries.iter_mut().zip(stir_queries.iter()) {
         folded_vec
@@ -137,8 +138,8 @@ pub(crate) fn fma_stir_queries<F: ark_ff::Field>(
 #[allow(dead_code)] // Only used with debug build
 pub(crate) fn validate_stir_queries<F, MerkleConfig>(
     batching_randomness: &F,
-    expected_stir_value: &[Vec<F>],
-    stir_list: &[(MultiPath<MerkleConfig>, Vec<Vec<F>>)],
+    expected_stir_value: &[FileVec<F>],
+    stir_list: &[(MultiPath<MerkleConfig>, Vec<FileVec<F>>)],
 ) -> bool
 where
     F: ark_ff::Field,

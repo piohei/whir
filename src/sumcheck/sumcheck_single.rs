@@ -1,6 +1,8 @@
 use ark_ff::Field;
 #[cfg(feature = "parallel")]
-use rayon::prelude::*;
+use {
+    rayon::prelude::*,
+};
 use spongefish::{
     codecs::arkworks_algebra::{FieldToUnitSerialize, UnitToField},
     ProofResult,
@@ -15,6 +17,7 @@ use crate::{
     utils::eval_eq,
     whir::statement::Statement,
 };
+use file_vec::FileVec;
 
 /// Implements the single-round sumcheck protocol for verifying a multilinear polynomial evaluation.
 ///
@@ -276,48 +279,104 @@ where
             {
                 rayon::join(
                     || {
-                        self.evaluation_of_p
-                            .evals()
-                            .par_chunks_exact(2)
-                            .map(fold_chunk)
-                            .collect()
+                        // self.evaluation_of_p
+                        //     .evals()
+                        //     .par_chunks_exact(2)
+                        //     .map(fold_chunk)
+                        //     .collect()
+                        let evals = self.evaluation_of_p
+                            .evals();
+                        FileVec::par_collect_with_capacity(
+                            evals.len() / 2,
+                            evals
+                                .par_chunks_exact(2)
+                                .map(fold_chunk)
+                        )
                     },
                     || {
-                        self.weights
-                            .evals()
-                            .par_chunks_exact(2)
-                            .map(fold_chunk)
-                            .collect()
+                        // self.weights
+                        //     .evals()
+                        //     .par_chunks_exact(2)
+                        //     .map(fold_chunk)
+                        //     .collect()
+                        let evals = self.weights
+                            .evals();
+                        FileVec::par_collect_with_capacity(
+                            evals.len() / 2,
+                            evals
+                                .par_chunks_exact(2)
+                                .map(fold_chunk)
+                        )
                     },
                 )
             } else {
                 (
-                    self.evaluation_of_p
-                        .evals()
-                        .chunks_exact(2)
-                        .map(fold_chunk)
-                        .collect(),
-                    self.weights
-                        .evals()
-                        .chunks_exact(2)
-                        .map(fold_chunk)
-                        .collect(),
+                    // self.evaluation_of_p
+                    //     .evals()
+                    //     .chunks_exact(2)
+                    //     .map(fold_chunk)
+                    //     .collect(),
+                    {
+                        let evals = self.evaluation_of_p
+                            .evals();
+                        FileVec::collect_with_capacity(
+                            evals.len() / 2,
+                            evals
+                                .chunks_exact(2)
+                                .map(fold_chunk)
+                        )
+                    },
+                    // self.weights
+                    //     .evals()
+                    //     .chunks_exact(2)
+                    //     .map(fold_chunk)
+                    //     .collect(),
+                    {
+                        let evals = self.weights
+                            .evals();
+                        FileVec::collect_with_capacity(
+                            evals.len() / 2,
+                            evals
+                                .chunks_exact(2)
+                                .map(fold_chunk)
+                        )
+                    },
                 )
             }
         };
 
         #[cfg(not(feature = "parallel"))]
         let (evaluations_of_p, evaluations_of_eq) = (
-            self.evaluation_of_p
-                .evals()
-                .chunks_exact(2)
-                .map(fold_chunk)
-                .collect(),
-            self.weights
-                .evals()
-                .chunks_exact(2)
-                .map(fold_chunk)
-                .collect(),
+            // self.evaluation_of_p
+            //     .evals()
+            //     .chunks_exact(2)
+            //     .map(fold_chunk)
+            //     .collect(),
+            {
+                let evals = self.evaluation_of_p
+                    .evals();
+                FileVec::collect_with_capacity(
+                    evals.len() / 2,
+                    evals
+                        .chunks_exact(2)
+                        .map(fold_chunk)
+                )
+            },
+            // self.weights
+            //     .evals()
+            //     .chunks_exact(2)
+            //     .map(fold_chunk)
+            //     .collect(),
+            {
+                let evals = self.weights
+                    .evals();
+                FileVec::collect_with_capacity(
+                    evals.len() / 2,
+                    evals
+                        .chunks_exact(2)
+                        .map(fold_chunk)
+                )
+            },
         );
 
         // Update internal state
@@ -332,26 +391,23 @@ mod tests {
     use core::slice;
 
     use ark_ff::AdditiveGroup;
+    use file_vec::filevec;
     use spongefish::{
         codecs::arkworks_algebra::FieldDomainSeparator, DefaultHash, DomainSeparator,
     };
     use spongefish_pow::{blake3::Blake3PoW, PoWDomainSeparator};
 
     use super::*;
-    use crate::{
-        crypto::fields::Field64 as F,
-        poly_utils::{
-            coeffs::CoefficientList, lagrange_iterator::LagrangePolynomialIterator,
-            multilinear::MultilinearPoint,
-        },
-        whir::statement::Weights,
-    };
+    use crate::{crypto::fields::Field64 as F, poly_utils::{
+        coeffs::CoefficientList, lagrange_iterator::LagrangePolynomialIterator,
+        multilinear::MultilinearPoint,
+    }, whir::statement::Weights};
 
     #[test]
     fn test_sumcheck_folding_factor_1() {
         let eval_point = MultilinearPoint(vec![F::from(10), F::from(11)]);
         let polynomial =
-            CoefficientList::new(vec![F::from(1), F::from(5), F::from(10), F::from(14)]);
+            CoefficientList::new(filevec![F::from(1), F::from(5), F::from(10), F::from(14)]);
 
         let claimed_value = polynomial.evaluate(&eval_point);
 
@@ -384,7 +440,7 @@ mod tests {
     fn test_sumcheck_weighted_folding_factor_1() {
         let eval_point = MultilinearPoint(vec![F::from(10), F::from(11)]);
         let polynomial =
-            CoefficientList::new(vec![F::from(1), F::from(5), F::from(10), F::from(14)]);
+            CoefficientList::new(filevec![F::from(1), F::from(5), F::from(10), F::from(14)]);
 
         let claimed_value = polynomial.evaluate(&eval_point);
 
@@ -436,7 +492,7 @@ mod tests {
         let c3 = F::from(3);
         let c4 = F::from(4);
 
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4]);
         let statement = Statement::new(2);
 
         let prover = SumcheckSingle::new(coeffs, &statement, F::ONE);
@@ -457,7 +513,7 @@ mod tests {
         let c2 = F::from(3);
 
         // Convert the polynomial into coefficient form
-        let coeffs = CoefficientList::new(vec![c1, c2]);
+        let coeffs = CoefficientList::new(filevec![c1, c2]);
 
         // Create an empty statement (no equality constraints)
         let statement = Statement::new(1);
@@ -488,7 +544,7 @@ mod tests {
         let c8 = F::from(8);
 
         // Convert the polynomial into coefficient form
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4, c5, c6, c7, c8]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4, c5, c6, c7, c8]);
 
         // Create an empty statement (no equality constraints)
         let statement = Statement::new(3);
@@ -524,7 +580,7 @@ mod tests {
         let c4 = F::from(4);
 
         // Convert the polynomial into coefficient form
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4]);
 
         // Create a statement and introduce an equality constraint at (X1, X2) = (1,0)
         let mut statement = Statement::new(2);
@@ -559,7 +615,7 @@ mod tests {
         let c8 = F::from(8);
 
         // Convert the polynomial into coefficient form
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4, c5, c6, c7, c8]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4, c5, c6, c7, c8]);
 
         // Create a statement and introduce multiple equality constraints
         let mut statement = Statement::new(3);
@@ -594,7 +650,7 @@ mod tests {
         let c4 = F::from(4);
 
         // Convert the polynomial into coefficient form
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4]);
 
         // Create an empty statement (no constraints)
         let statement = Statement::new(2);
@@ -619,7 +675,7 @@ mod tests {
         let c4 = F::from(4);
 
         // Convert the polynomial into coefficient list representation
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4]);
 
         // Create a statement and introduce an equality constraint at (X1, X2) = (1,0)
         // The constraint enforces that f(1,0) must evaluate to 5 with weight 2.
@@ -682,7 +738,7 @@ mod tests {
         let c8 = F::from(8);
 
         // Convert the polynomial into coefficient form
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4, c5, c6, c7, c8]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4, c5, c6, c7, c8]);
 
         // Create a statement and introduce an equality constraint at (X1, X2, X3) = (1,0,1)
         let mut statement = Statement::new(3);
@@ -749,7 +805,7 @@ mod tests {
         let c2 = F::from(2);
         let c3 = F::from(3);
         let c4 = F::from(4);
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4]);
 
         // Create an empty statement (no constraints initially)
         let statement = Statement::new(2);
@@ -797,7 +853,7 @@ mod tests {
         let c6 = F::from(6);
         let c7 = F::from(7);
         let c8 = F::from(8);
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4, c5, c6, c7, c8]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4, c5, c6, c7, c8]);
 
         // Create an empty statement (no constraints initially)
         let statement = Statement::new(3);
@@ -864,7 +920,7 @@ mod tests {
     fn test_add_new_equality_with_zero_weight() {
         let c1 = F::from(1);
         let c2 = F::from(2);
-        let coeffs = CoefficientList::new(vec![c1, c2]);
+        let coeffs = CoefficientList::new(filevec![c1, c2]);
 
         let statement = Statement::new(1);
         let mut prover = SumcheckSingle::new(coeffs, &statement, F::ONE);
@@ -891,7 +947,7 @@ mod tests {
         let c2 = F::from(2);
         let c3 = F::from(3);
         let c4 = F::from(4);
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4]);
 
         // Create an empty statement (no constraints initially)
         let statement = Statement::new(2);
@@ -967,7 +1023,7 @@ mod tests {
         let c6 = F::from(6);
         let c7 = F::from(7);
         let c8 = F::from(8);
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4, c5, c6, c7, c8]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4, c5, c6, c7, c8]);
 
         // Create an empty statement (no constraints initially)
         let statement = Statement::new(3);
@@ -1062,7 +1118,7 @@ mod tests {
         let c2 = F::from(2);
         let c3 = F::from(3);
         let c4 = F::from(4);
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4]);
 
         // Create an empty statement (no constraints initially)
         let statement = Statement::new(2);
@@ -1118,7 +1174,7 @@ mod tests {
         // Polynomial with 1 variable: f(X1) = 1 + 2*X1
         let c1 = F::from(1);
         let c2 = F::from(2);
-        let coeffs = CoefficientList::new(vec![c1, c2]);
+        let coeffs = CoefficientList::new(filevec![c1, c2]);
 
         // Create a statement with no equality constraints
         let statement = Statement::new(1);
@@ -1163,7 +1219,7 @@ mod tests {
         let c2 = F::from(2);
         let c3 = F::from(3);
         let c4 = F::from(3);
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4]);
 
         let statement = Statement::new(2);
         let mut prover = SumcheckSingle::new(coeffs, &statement, F::ONE);
@@ -1214,7 +1270,7 @@ mod tests {
         let c6 = F::from(6);
         let c7 = F::from(7);
         let c8 = F::from(8);
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4, c5, c6, c7, c8]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4, c5, c6, c7, c8]);
 
         let statement = Statement::new(3);
         let mut prover = SumcheckSingle::new(coeffs, &statement, F::ONE);
@@ -1260,7 +1316,7 @@ mod tests {
         let c2 = F::from(2);
         let c3 = F::from(3);
         let c4 = F::from(4);
-        let coeffs = CoefficientList::new(vec![c1, c2, c3, c4]);
+        let coeffs = CoefficientList::new(filevec![c1, c2, c3, c4]);
 
         let statement = Statement::new(2);
         let mut prover = SumcheckSingle::new(coeffs, &statement, F::ONE);

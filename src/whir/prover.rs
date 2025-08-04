@@ -17,21 +17,18 @@ use super::{
     statement::{Statement, Weights},
     utils::HintSerialize,
 };
-use crate::{
-    domain::Domain,
-    ntt::interleaved_rs_encode,
-    poly_utils::{coeffs::CoefficientList, multilinear::MultilinearPoint},
-    sumcheck::SumcheckSingle,
-    utils::expand_randomness,
-    whir::{
-        parameters::RoundConfig,
-        utils::{
-            get_challenge_stir_queries, sample_ood_points, validate_stir_queries,
-            DigestToUnitSerialize,
-        },
+use crate::{domain::Domain, ntt::interleaved_rs_encode, poly_utils::{coeffs::CoefficientList, multilinear::MultilinearPoint}, sumcheck::SumcheckSingle, utils::expand_randomness, whir::{
+    parameters::RoundConfig,
+    utils::{
+        get_challenge_stir_queries, sample_ood_points, validate_stir_queries,
+        DigestToUnitSerialize,
     },
-};
-pub type RootPath<F, MC> = (MultiPath<MC>, Vec<Vec<F>>);
+}};
+use file_vec::FileVec;
+use crate::ark_serde::SerializableFileVec;
+
+pub type RootPath<F, MC> = (MultiPath<MC>, Vec<FileVec<F>>);
+pub type SerializableRootPath<F, MC> = (MultiPath<MC>, Vec<SerializableFileVec<F>>);
 
 pub struct Prover<F, MerkleConfig, PowStrategy>(pub WhirConfig<F, MerkleConfig, PowStrategy>)
 where
@@ -67,7 +64,7 @@ where
     fn create_root_paths(
         &self,
         batched_mt: MultiPath<MerkleConfig>,
-        batched_stir: &[Vec<F>],
+        batched_stir: &[FileVec<F>],
         batching_data: &[BatchingData<F, MerkleConfig>],
         batching_randomness: &F, // Only used in debug builds
     ) -> ProofResult<Vec<RootPath<F, MerkleConfig>>> {
@@ -77,7 +74,7 @@ where
             return Ok(vec![]);
         }
 
-        let mut first_round_paths: Vec<(MultiPath<MerkleConfig>, Vec<Vec<F>>)> =
+        let mut first_round_paths: Vec<(MultiPath<MerkleConfig>, Vec<FileVec<F>>)> =
             Vec::with_capacity(batching_data.len());
 
         let stir_indexes = batched_mt.leaf_indexes;
@@ -94,14 +91,14 @@ where
 
             let answers: Vec<_> = stir_indexes
                 .iter()
-                .map(|i| merkle_leaves[i * fold_sz..(i + 1) * fold_sz].to_vec())
+                .map(|i| merkle_leaves[i * fold_sz..(i + 1) * fold_sz].into())
                 .collect();
 
             first_round_paths.push((paths, answers));
         }
 
         debug_assert!(
-            validate_stir_queries(batching_randomness, batched_stir, &first_round_paths,),
+            validate_stir_queries(batching_randomness, batched_stir, &first_round_paths),
             "The computed value of STIR queries must match the value in the leaf nodes"
         );
 
@@ -302,23 +299,31 @@ where
         let fold_size = 1 << folding_factor;
         let answers: Vec<_> = stir_challenges_indexes
             .iter()
-            .map(|i| round_state.prev_merkle_answers[i * fold_size..(i + 1) * fold_size].to_vec())
+            .map(|i| round_state.prev_merkle_answers[i * fold_size..(i + 1) * fold_size].into())
+            .map(|v| SerializableFileVec::new(v))
             .collect();
 
-        prover_state.hint::<Vec<Vec<F>>>(&answers)?;
+        prover_state.hint::<Vec<SerializableFileVec<F>>>(&answers)?;
 
         if round_state.round == 0 && !round_state.batching_data.is_empty() {
             let first_round_merkle_paths = self.create_root_paths(
                 merkle_proof.clone(),
-                answers.clone().as_slice(),
+                answers.iter().map(|v| v.inner_ref().clone()).collect::<Vec<FileVec<F>>>().as_slice(),
                 &round_state.batching_data,
                 &round_state.batching_randomness,
             )?;
 
+            let first_round_merkle_paths = first_round_merkle_paths.into_iter().map(
+                |v| (
+                    v.0,
+                    v.1.into_iter().map(|v| SerializableFileVec::new(v)).collect()
+                    )
+            ).collect::<Vec<_>>();
+
             if first_round_merkle_paths.is_empty() {
                 prover_state.hint::<MultiPath<MerkleConfig>>(&merkle_proof)?;
             } else {
-                prover_state.hint::<Vec<(MultiPath<MerkleConfig>, Vec<Vec<F>>)>>(
+                prover_state.hint::<Vec<(MultiPath<MerkleConfig>, Vec<SerializableFileVec<F>>)>>(
                     &first_round_merkle_paths,
                 )?;
             }
@@ -327,7 +332,7 @@ where
         }
         // Evaluate answers in the folding randomness.
         let mut stir_evaluations = ood_answers;
-        stir_evaluations.extend(answers.iter().map(|answers| {
+        stir_evaluations.extend(answers.iter().map(|answers| answers.inner_ref()).map(|answers| {
             CoefficientList::new(answers.clone()).evaluate(&round_state.folding_randomness)
         }));
 
@@ -491,7 +496,7 @@ where
         round_state: &RoundState<F, MerkleConfig>,
         num_variables: usize,
         round_params: &RoundConfig<F>,
-        ood_points: Vec<F>,
+        ood_points: FileVec<F>,
     ) -> ProofResult<(Vec<MultilinearPoint<F>>, Vec<usize>)>
     where
         ProverState: UnitToBytes,
@@ -566,7 +571,7 @@ where
     /// Flat list of evaluations corresponding to `prev_merkle` leaves.
     ///
     /// Each folded function is evaluated on a domain and split into leaves.
-    pub(crate) prev_merkle_answers: Vec<F>,
+    pub(crate) prev_merkle_answers: FileVec<F>,
 
     /// Accumulator for all folding randomness across rounds.
     ///

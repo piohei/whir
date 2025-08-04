@@ -239,7 +239,7 @@ fn run_whir<F, MerkleConfig>(
 
     std::fs::create_dir_all("outputs").unwrap();
 
-    let num_coeffs = 1 << num_variables;
+    let num_coeffs: i32 = 1 << num_variables;
 
     let mv_params = MultivariateParameters::<F>::new(num_variables);
 
@@ -260,9 +260,9 @@ fn run_whir<F, MerkleConfig>(
     };
 
     let polynomial = CoefficientList::new(
-        (0..num_coeffs)
-            .map(<F as Field>::BasePrimeField::from)
-            .collect(),
+            (0..num_coeffs)
+                .map(<F as Field>::BasePrimeField::from)
+                .collect()
     );
 
     let (

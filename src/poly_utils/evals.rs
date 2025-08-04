@@ -3,22 +3,32 @@ use std::ops::Index;
 use ark_ff::Field;
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use serde::{Deserialize, Serialize};
-
+use file_vec::{filevec, FileVec};
+use crate::ark_serde::SerializableFileVec;
 use super::{lagrange_iterator::LagrangePolynomialIterator, multilinear::MultilinearPoint};
 
 /// Represents a multilinear polynomial `f` in `num_variables` unknowns, stored via its evaluations
 /// over the hypercube `{0,1}^{num_variables}`.
 ///
 /// The vector `evals` contains function evaluations at **lexicographically ordered** points.
-#[derive(Default, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(bound = "F: CanonicalSerialize + CanonicalDeserialize")]
 pub struct EvaluationsList<F> {
     /// Stores evaluations in **lexicographic order**.
     #[serde(with = "crate::ark_serde")]
-    evals: Vec<F>,
+    evals: SerializableFileVec<F>,
     /// Number of variables in the multilinear polynomial.
     /// Ensures `evals.len() = 2^{num_variables}`.
     num_variables: usize,
+}
+
+impl<F> Default for EvaluationsList<F> {
+    fn default() -> Self {
+        Self {
+            evals: SerializableFileVec::new(filevec![]),
+            num_variables: 0
+        }
+    }
 }
 
 impl<F> EvaluationsList<F>
@@ -36,7 +46,7 @@ where
     ///
     /// **Panics:**
     /// - If `evals.len()` is **not** a power of two.
-    pub fn new(evals: Vec<F>) -> Self {
+    pub fn new(evals: FileVec<F>) -> Self {
         let len = evals.len();
         assert!(
             len.is_power_of_two(),
@@ -44,7 +54,7 @@ where
         );
 
         Self {
-            evals,
+            evals: SerializableFileVec::new(evals),
             num_variables: len.ilog2() as usize,
         }
     }
@@ -65,10 +75,11 @@ where
     /// where `eq(x, p)` is the Lagrange basis polynomial.
     pub fn evaluate(&self, point: &MultilinearPoint<F>) -> F {
         if let Some(binary_index) = point.to_hypercube() {
-            return self.evals[binary_index.0];
+            return self.evals.inner_ref()[binary_index.0];
         }
 
         self.evals
+            .inner_ref()
             .iter()
             .zip(LagrangePolynomialIterator::from(point))
             .map(|(eval, (_, lag))| *eval * lag)
@@ -77,21 +88,21 @@ where
 
     pub fn eval_extension(&self, point: &MultilinearPoint<F>) -> F {
         if let Some(point) = point.to_hypercube() {
-            return self.evals[point.0];
+            return self.evals.inner_ref()[point.0];
         }
-        eval_multilinear(&self.evals, &point.0)
+        eval_multilinear(self.evals.inner_ref(), &point.0)
     }
 
     /// Returns an immutable reference to the evaluations vector.
     #[allow(clippy::missing_const_for_fn)]
     pub fn evals(&self) -> &[F] {
-        &self.evals
+        self.evals.inner_ref()
     }
 
     /// Returns a mutable reference to the evaluations vector.
     #[allow(clippy::missing_const_for_fn)]
     pub fn evals_mut(&mut self) -> &mut [F] {
-        &mut self.evals
+        self.evals.inner_mut_ref()
     }
 
     /// Returns the total number of stored evaluations.
@@ -101,7 +112,7 @@ where
     /// num_evals = 2^{num_variables}
     /// ```
     pub fn num_evals(&self) -> usize {
-        self.evals.len()
+        self.evals.inner_ref().len()
     }
 
     /// Returns the number of variables in the multilinear polynomial.
@@ -110,14 +121,14 @@ where
     }
 
     pub fn to_coeffs(&self) -> crate::poly_utils::coeffs::CoefficientList<F> {
-        let mut coeffs = self.evals.clone();
+        let mut coeffs = self.evals.inner_ref().clone();
         crate::ntt::inverse_wavelet_transform(&mut coeffs);
         crate::poly_utils::coeffs::CoefficientList::new(coeffs)
     }
 
     pub fn into_coeffs(mut self) -> crate::poly_utils::coeffs::CoefficientList<F> {
-        crate::ntt::inverse_wavelet_transform(&mut self.evals);
-        crate::poly_utils::coeffs::CoefficientList::new(self.evals)
+        crate::ntt::inverse_wavelet_transform(self.evals.inner_mut_ref());
+        crate::poly_utils::coeffs::CoefficientList::new(self.evals.into())
     }
 }
 
@@ -125,7 +136,7 @@ impl<F> Index<usize> for EvaluationsList<F> {
     type Output = F;
 
     fn index(&self, index: usize) -> &Self::Output {
-        &self.evals[index]
+        &self.evals.inner_ref()[index]
     }
 }
 
@@ -190,10 +201,11 @@ mod tests {
 
     use super::*;
     use crate::{crypto::fields::Field64, poly_utils::hypercube::BinaryHypercube};
+    use file_vec::filevec;
 
     #[test]
     fn test_new_evaluations_list() {
-        let evals = vec![Field64::ZERO, Field64::ONE, Field64::ZERO, Field64::ONE];
+        let evals = filevec![Field64::ZERO, Field64::ONE, Field64::ZERO, Field64::ONE];
         let evaluations_list = EvaluationsList::new(evals.clone());
 
         assert_eq!(evaluations_list.num_evals(), evals.len());
@@ -205,12 +217,12 @@ mod tests {
     #[should_panic]
     fn test_new_evaluations_list_invalid_length() {
         // Length is not a power of two, should panic
-        let _ = EvaluationsList::new(vec![Field64::ONE, Field64::ZERO, Field64::ONE]);
+        let _ = EvaluationsList::new(filevec![Field64::ONE, Field64::ZERO, Field64::ONE]);
     }
 
     #[test]
     fn test_indexing() {
-        let evals = vec![
+        let evals = filevec![
             Field64::from(1),
             Field64::from(2),
             Field64::from(3),
@@ -227,7 +239,7 @@ mod tests {
     #[test]
     #[should_panic]
     fn test_index_out_of_bounds() {
-        let evals = vec![Field64::ZERO, Field64::ONE, Field64::ZERO, Field64::ONE];
+        let evals = filevec![Field64::ZERO, Field64::ONE, Field64::ZERO, Field64::ONE];
         let evaluations_list = EvaluationsList::new(evals);
 
         let _ = evaluations_list[4]; // Index out of range, should panic
@@ -235,7 +247,7 @@ mod tests {
 
     #[test]
     fn test_mutability_of_evals() {
-        let mut evals = EvaluationsList::new(vec![
+        let mut evals = EvaluationsList::new(filevec![
             Field64::ZERO,
             Field64::ONE,
             Field64::ZERO,
@@ -251,7 +263,7 @@ mod tests {
 
     #[test]
     fn test_evaluate_on_hypercube_points() {
-        let evaluations_vec = vec![Field64::ZERO, Field64::ONE, Field64::ZERO, Field64::ONE];
+        let evaluations_vec = filevec![Field64::ZERO, Field64::ONE, Field64::ZERO, Field64::ONE];
         let evals = EvaluationsList::new(evaluations_vec.clone());
 
         for i in BinaryHypercube::new(2) {
@@ -264,7 +276,7 @@ mod tests {
 
     #[test]
     fn test_evaluate_on_non_hypercube_points() {
-        let evals = EvaluationsList::new(vec![
+        let evals = EvaluationsList::new(filevec![
             Field64::from(1),
             Field64::from(2),
             Field64::from(3),
@@ -290,7 +302,7 @@ mod tests {
         let e3 = Field64::from(9);
         let e4 = Field64::from(10);
 
-        let evals = EvaluationsList::new(vec![e1, e2, e3, e4]);
+        let evals = EvaluationsList::new(filevec![e1, e2, e3, e4]);
 
         // Evaluating at a binary hypercube point should return the direct value
         assert_eq!(
@@ -313,7 +325,7 @@ mod tests {
 
     #[test]
     fn test_num_evals() {
-        let evals = EvaluationsList::new(vec![
+        let evals = EvaluationsList::new(filevec![
             Field64::ONE,
             Field64::ZERO,
             Field64::ONE,
@@ -324,7 +336,7 @@ mod tests {
 
     #[test]
     fn test_num_variables() {
-        let evals = EvaluationsList::new(vec![
+        let evals = EvaluationsList::new(filevec![
             Field64::ONE,
             Field64::ZERO,
             Field64::ONE,
@@ -335,7 +347,7 @@ mod tests {
 
     #[test]
     fn test_eval_extension_on_hypercube_points() {
-        let evals = vec![
+        let evals = filevec![
             Field64::from(1),
             Field64::from(2),
             Field64::from(3),
@@ -353,7 +365,7 @@ mod tests {
 
     #[test]
     fn test_eval_extension_on_non_hypercube_points() {
-        let evals = EvaluationsList::new(vec![
+        let evals = EvaluationsList::new(filevec![
             Field64::from(1),
             Field64::from(2),
             Field64::from(3),

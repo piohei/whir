@@ -31,7 +31,6 @@ use whir::{
         utils::{DigestToUnitDeserialize, DigestToUnitSerialize},
     },
 };
-
 use crate::merkle_tree::parameters::default_config;
 
 #[derive(Parser, Debug)]
@@ -242,7 +241,7 @@ fn run_whir_as_ldt<F, MerkleConfig>(
         println!("Warning: running as LDT but a number of evaluations to be proven was specified.");
     }
 
-    let num_coeffs = 1 << num_variables;
+    let num_coeffs: i32 = 1 << num_variables;
 
     let mv_params = MultivariateParameters::<F>::new(num_variables);
 
@@ -279,9 +278,9 @@ fn run_whir_as_ldt<F, MerkleConfig>(
     }
 
     let polynomial = CoefficientList::new(
-        (0..num_coeffs)
-            .map(<F as Field>::BasePrimeField::from)
-            .collect(),
+            (0..num_coeffs)
+                .map(<F as Field>::BasePrimeField::from)
+                .collect(),
     );
 
     let whir_prover_time = Instant::now();
@@ -356,7 +355,7 @@ fn run_whir_pcs<F, MerkleConfig>(
         println!("Warning: running as PCS but no evaluations specified.");
     }
 
-    let num_coeffs = 1 << num_variables;
+    let num_coeffs: i32 = 1 << num_variables;
 
     let mv_params = MultivariateParameters::<F>::new(num_variables);
 
@@ -393,9 +392,9 @@ fn run_whir_pcs<F, MerkleConfig>(
     }
 
     let polynomial = CoefficientList::new(
-        (0..num_coeffs)
-            .map(<F as Field>::BasePrimeField::from)
-            .collect(),
+            (0..num_coeffs)
+                .map(<F as Field>::BasePrimeField::from)
+                .collect(),
     );
     let whir_prover_time = Instant::now();
 
@@ -419,7 +418,9 @@ fn run_whir_pcs<F, MerkleConfig>(
 
     // Linear constraint
     for _ in 0..num_linear_constraints {
-        let input = CoefficientList::new((0..num_coeffs).map(F::from).collect());
+        let input = CoefficientList::new(
+                (0..num_coeffs).map(F::from).collect(),
+        );
         let input: EvaluationsList<F> = input.clone().into();
 
         let linear_claim_weight = Weights::linear(input.clone());
