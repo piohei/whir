@@ -13,14 +13,11 @@ use tracing::{instrument, span, Level};
 use super::{BatchingData, Witness};
 #[cfg(debug_assertions)]
 use crate::poly_utils::multilinear::MultilinearPoint;
-use crate::{
-    ntt::interleaved_rs_encode,
-    poly_utils::coeffs::CoefficientList,
-    whir::{
-        parameters::WhirConfig,
-        utils::{compute_ood_response, sample_ood_points, DigestToUnitSerialize},
-    },
-};
+use crate::{ntt::interleaved_rs_encode, poly_utils::coeffs::CoefficientList, whir::{
+    parameters::WhirConfig,
+    utils::{compute_ood_response, sample_ood_points, DigestToUnitSerialize},
+}};
+use file_vec::{FileAllocator, FileVec, FileVecUtil, FILE_ALLOCATOR};
 
 /// Responsible for committing polynomials using a Merkle-based scheme.
 ///
@@ -81,10 +78,12 @@ where
         let folded_evals = {
             #[cfg(feature = "tracing")]
             let _span = span!(Level::INFO, "evals_to_extension", size = evals.len());
+            let mut res = FileVecUtil::with_capacity(evals.len());
             evals
                 .into_iter()
                 .map(F::from_base_prime_field)
-                .collect::<Vec<_>>()
+                .for_each(|v| res.push(v));
+            res
         };
 
         // Determine leaf size based on folding factor.
@@ -117,8 +116,8 @@ where
             polynomial: polynomial.to_extension(),
             merkle_tree,
             merkle_leaves: folded_evals,
-            ood_points: Vec::new(),
-            ood_answers: Vec::new(),
+            ood_points: FileVecUtil::new(),
+            ood_answers: FileVecUtil::new(),
             batching_data: Vec::new(),
             batching_randomness: F::zero(),
         })
@@ -159,7 +158,7 @@ where
         let ood_points = witness_list
             .iter_mut()
             .try_fold(
-                None as Option<Vec<F>>, /* OOD challenge point */
+                None as Option<FileVec<F>>, /* OOD challenge point */
                 |ood_points, witness| {
                     if let Some(ood_points) = ood_points {
                         // OOD challenge points were previously computed
@@ -188,7 +187,8 @@ where
                     }
                 },
             )?
-            .unwrap_or_default();
+            // .unwrap_or_default();
+            .unwrap_or(FileVecUtil::new());
 
         if witness_list.len() == 1 {
             // Without batching no extra step is needed
@@ -233,7 +233,7 @@ where
     // Takes a list of witnesses and computes the top level batching witness.
     fn new_batched<PowStrategy>(
         witness_list: Vec<Self>,
-        ood_points: Vec<F>,
+        ood_points: FileVec<F>,
         batching_randomness: F,
         config: &WhirConfig<F, MerkleConfig, PowStrategy>,
     ) -> Self {
@@ -260,9 +260,9 @@ where
 
         let (first_witness, rest_witnesses) = witness_list.split_first().unwrap();
 
-        let mut batched_poly: Vec<F> = first_witness.polynomial.coeffs().to_vec();
-        let mut batched_oracle: Vec<F> = first_witness.merkle_leaves.clone();
-        let mut batched_ood_resp: Vec<F> = first_witness.ood_answers.clone();
+        let mut batched_poly: FileVec<F> = first_witness.polynomial.coeffs().to_vec_in(&*FILE_ALLOCATOR);
+        let mut batched_oracle: FileVec<F> = first_witness.merkle_leaves.clone();
+        let mut batched_ood_resp: FileVec<F> = first_witness.ood_answers.clone();
         let mut multiplier = batching_randomness;
 
         for wit in rest_witnesses {
@@ -333,22 +333,18 @@ where
 #[cfg(test)]
 mod tests {
     use ark_ff::UniformRand;
+    use file_vec::filevec;
     use spongefish::DomainSeparator;
     use spongefish_pow::blake3::Blake3PoW;
 
     use super::*;
-    use crate::{
-        crypto::{
-            fields::Field64,
-            merkle_tree::{
-                keccak::{KeccakCompress, KeccakLeafHash, KeccakMerkleTreeParams},
-                parameters::default_config,
-            },
+    use crate::{crypto::{
+        fields::Field64,
+        merkle_tree::{
+            keccak::{KeccakCompress, KeccakLeafHash, KeccakMerkleTreeParams},
+            parameters::default_config,
         },
-        parameters::{FoldingFactor, MultivariateParameters, ProtocolParameters, SoundnessType},
-        poly_utils::multilinear::MultilinearPoint,
-        whir::domainsep::WhirDomainSeparator,
-    };
+    }, parameters::{FoldingFactor, MultivariateParameters, ProtocolParameters, SoundnessType}, poly_utils::multilinear::MultilinearPoint, whir::domainsep::WhirDomainSeparator};
 
     #[test]
     fn test_basic_commitment() {
@@ -391,7 +387,7 @@ mod tests {
         let params = WhirConfig::<F, MerkleConfig, Blake3PoW>::new(mv_params, whir_params);
 
         // Generate a random polynomial with 32 coefficients.
-        let polynomial = CoefficientList::new(vec![F::rand(&mut rng); 32]);
+        let polynomial = CoefficientList::new(filevec![F::rand(&mut rng); 32]);
 
         // Set up the DomainSeparator and initialize a ProverState narg_string.
         let domainsep = DomainSeparator::new("🌪️")
@@ -476,7 +472,7 @@ mod tests {
             },
         );
 
-        let polynomial = CoefficientList::new(vec![F::rand(&mut rng); 1024]); // Large polynomial
+        let polynomial = CoefficientList::new(filevec![F::rand(&mut rng); 1024]); // Large polynomial
         let domainsep = DomainSeparator::new("🌪️").commit_statement(&params);
         let mut prover_state = domainsep.to_prover_state();
 
@@ -518,7 +514,7 @@ mod tests {
 
         params.committment_ood_samples = 0; // No OOD samples
 
-        let polynomial = CoefficientList::new(vec![F::rand(&mut rng); 32]);
+        let polynomial = CoefficientList::new(filevec![F::rand(&mut rng); 32]);
         let domainsep = DomainSeparator::new("🌪️").commit_statement(&params);
         let mut prover_state = domainsep.to_prover_state();
 

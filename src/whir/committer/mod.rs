@@ -7,6 +7,7 @@ pub mod writer;
 
 pub use reader::CommitmentReader;
 pub use writer::CommitmentWriter;
+use file_vec::FileVec;
 
 ///
 /// Represents the individual leaves  and merkle tree associated
@@ -18,7 +19,7 @@ where
     MerkleConfig: Config,
 {
     pub(crate) merkle_tree: MerkleTree<MerkleConfig>,
-    pub(crate) merkle_leaves: Vec<F>,
+    pub(crate) merkle_leaves: FileVec<F>,
 }
 
 /// Represents the commitment and evaluation data for a polynomial.
@@ -43,13 +44,13 @@ where
     /// evaluations. In case of batching, its the merkle leaves of the batched
     /// tree. These leaves are computed as the weighted sum leaf values in the
     /// batching_data.
-    pub(crate) merkle_leaves: Vec<F>,
+    pub(crate) merkle_leaves: FileVec<F>,
 
     /// Out-of-domain challenge points used for polynomial verification.
-    pub(crate) ood_points: Vec<F>,
+    pub(crate) ood_points: FileVec<F>,
 
     /// The corresponding polynomial evaluations at the OOD challenge points.
-    pub(crate) ood_answers: Vec<F>,
+    pub(crate) ood_answers: FileVec<F>,
 
     /// The individual commitments of each batching polynomial
     pub(crate) batching_data: Vec<BatchingData<F, MerkleConfig>>,

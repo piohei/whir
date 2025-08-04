@@ -14,15 +14,12 @@ use super::{
     statement::{Constraint, Statement, Weights},
     utils::HintDeserialize,
 };
-use crate::{
-    poly_utils::{coeffs::CoefficientList, multilinear::MultilinearPoint},
-    sumcheck::SumcheckPolynomial,
-    utils::expand_randomness,
-    whir::{
-        prover::RootPath,
-        utils::{get_challenge_stir_queries, DigestToUnitDeserialize},
-    },
-};
+use crate::{poly_utils::{coeffs::CoefficientList, multilinear::MultilinearPoint}, sumcheck::SumcheckPolynomial, utils::expand_randomness, whir::{
+    utils::{get_challenge_stir_queries, DigestToUnitDeserialize},
+}};
+use file_vec::{FileVecUtil, FileVec, filevec};
+use crate::ark_serde::SerializableFileVec;
+use crate::whir::prover::SerializableRootPath;
 
 pub struct Verifier<'a, F, MerkleConfig, PowStrategy, VerifierState>
 where
@@ -154,7 +151,7 @@ where
         }
 
         // In the final round we receive the full polynomial instead of a commitment.
-        let mut final_coefficients = vec![F::ZERO; 1 << self.params.final_sumcheck_rounds];
+        let mut final_coefficients = filevec![F::ZERO; 1 << self.params.final_sumcheck_rounds];
         verifier_state.fill_next_scalars(&mut final_coefficients)?;
         let final_coefficients = CoefficientList::new(final_coefficients);
 
@@ -291,10 +288,13 @@ where
         self.verify_proof_of_work(verifier_state, params.pow_bits)?;
 
         // Compute STIR Constraints
-        let folds: Vec<F> = answers
-            .into_iter()
-            .map(|answers| CoefficientList::new(answers).evaluate(folding_randomness))
-            .collect();
+        let folds: FileVec<F> =
+            FileVecUtil::collect_with_capacity(
+                answers.len(),
+                answers
+                .into_iter()
+                .map(|answers| CoefficientList::new(answers).evaluate(folding_randomness))
+            );
 
         let stir_constraints = stir_challenges_indexes
             .iter()
@@ -315,10 +315,10 @@ where
         verifier_state: &mut VerifierState,
         root: &[MerkleConfig::InnerDigest],
         indices: &[usize],
-    ) -> ProofResult<Vec<Vec<F>>> {
-        let answers: Vec<Vec<F>> = verifier_state.hint()?;
+    ) -> ProofResult<Vec<FileVec<F>>> {
+        let answers: Vec<SerializableFileVec<F>> = verifier_state.hint()?;
 
-        let first_round_merkle_proof: Vec<RootPath<F, MerkleConfig>> = verifier_state.hint()?;
+        let first_round_merkle_proof: Vec<SerializableRootPath<F, MerkleConfig>> = verifier_state.hint()?;
 
         if root.len() != first_round_merkle_proof.len() {
             return Err(ProofError::InvalidProof);
@@ -333,7 +333,9 @@ where
                         &self.params.leaf_hash_params,
                         &self.params.two_to_one_params,
                         root_hash,
-                        answers.iter().map(|a| a.as_ref()),
+                        answers.iter().map(|a|
+                            a.inner_ref().as_ref()
+                        ),
                     )
                     .unwrap()
                         && path.leaf_indexes == *indices
@@ -343,7 +345,11 @@ where
             return Err(ProofError::InvalidProof);
         }
 
-        Ok(answers)
+        Ok(
+            answers.into_iter().map(|v|
+                v.into()
+            ).collect()
+        )
     }
 
     /// Verify a merkle multi-opening proof for the provided indices.
@@ -352,9 +358,9 @@ where
         verifier_state: &mut VerifierState,
         root: &MerkleConfig::InnerDigest,
         indices: &[usize],
-    ) -> ProofResult<Vec<Vec<F>>> {
+    ) -> ProofResult<Vec<FileVec<F>>> {
         // Receive claimed leafs
-        let answers: Vec<Vec<F>> = verifier_state.hint()?;
+        let answers: Vec<SerializableFileVec<F>> = verifier_state.hint()?;
 
         // Receive merkle proof for leaf indices
         let merkle_proof: MultiPath<MerkleConfig> = verifier_state.hint()?;
@@ -368,14 +374,20 @@ where
                 &self.params.leaf_hash_params,
                 &self.params.two_to_one_params,
                 root,
-                answers.iter().map(|a| a.as_ref()),
+                answers.iter().map(|a|
+                    a.inner_ref().as_ref()
+                ),
             )
             .map_err(|_e| ProofError::InvalidProof)?;
         if !correct {
             return Err(ProofError::InvalidProof);
         }
 
-        Ok(answers)
+        Ok(
+            answers.into_iter().map(|v|
+                v.into()
+            ).collect()
+        )
     }
 
     /// Verify a proof of work challenge.

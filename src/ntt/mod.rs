@@ -10,10 +10,11 @@ mod transpose;
 mod utils;
 mod wavelet;
 
+use std::vec;
 use ark_ff::FftField;
 #[cfg(feature = "tracing")]
 use tracing::instrument;
-
+use file_vec::{filevec, FileVec};
 use self::matrix::MatrixMut;
 pub use self::{
     cooley_tukey::{intt, intt_batch, ntt, ntt_batch},
@@ -34,7 +35,7 @@ pub fn interleaved_rs_encode<F: FftField>(
     interleaved_coeffs: &[F],
     expansion: usize,
     fold_factor: usize,
-) -> Vec<F> {
+) -> FileVec<F> {
     let fold_factor = u32::try_from(fold_factor).unwrap();
     debug_assert!(expansion > 0);
     debug_assert!(interleaved_coeffs.len().is_power_of_two());
@@ -45,7 +46,7 @@ pub fn interleaved_rs_encode<F: FftField>(
     debug_assert_eq!(expanded_size % fold_factor_exp, 0);
 
     // 1. Create zero-padded message of appropriate size
-    let mut result = vec![F::zero(); expanded_size];
+    let mut result = filevec![F::zero(); expanded_size];
     result[..interleaved_coeffs.len()].copy_from_slice(interleaved_coeffs);
 
     let rows = expanded_size / fold_factor_exp;
@@ -80,7 +81,7 @@ mod tests {
 
         let c0 = Field64::from(1);
         let c1 = Field64::from(2);
-        let coeffs = vec![c0, c1];
+        let coeffs = filevec![c0, c1];
         let expansion = 2;
 
         let omega = engine.root(4);

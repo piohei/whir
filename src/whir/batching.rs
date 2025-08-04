@@ -29,27 +29,23 @@ mod batching_tests {
     use spongefish::DomainSeparator;
     use spongefish_pow::blake3::Blake3PoW;
 
-    use crate::{
-        crypto::{
-            fields::Field64,
-            merkle_tree::{
-                blake3::{Blake3Compress, Blake3LeafHash, Blake3MerkleTreeParams},
-                parameters::default_config,
-            },
+    use crate::{crypto::{
+        fields::Field64,
+        merkle_tree::{
+            blake3::{Blake3Compress, Blake3LeafHash, Blake3MerkleTreeParams},
+            parameters::default_config,
         },
-        parameters::{FoldingFactor, MultivariateParameters, ProtocolParameters, SoundnessType},
-        poly_utils::{
-            coeffs::CoefficientList, evals::EvaluationsList, multilinear::MultilinearPoint,
-        },
-        whir::{
-            committer::{reader::CommitmentReader, CommitmentWriter},
-            domainsep::WhirDomainSeparator,
-            parameters::WhirConfig,
-            prover::Prover,
-            statement::{Statement, Weights},
-            verifier::Verifier,
-        },
-    };
+    }, parameters::{FoldingFactor, MultivariateParameters, ProtocolParameters, SoundnessType}, poly_utils::{
+        coeffs::CoefficientList, evals::EvaluationsList, multilinear::MultilinearPoint,
+    }, whir::{
+        committer::{reader::CommitmentReader, CommitmentWriter},
+        domainsep::WhirDomainSeparator,
+        parameters::WhirConfig,
+        prover::Prover,
+        statement::{Statement, Weights},
+        verifier::Verifier,
+    }};
+    use file_vec::FileVecUtil;
 
     /// Merkle tree configuration type for commitment layers.
     type MerkleConfig = Blake3MerkleTreeParams<F>;
@@ -59,7 +55,7 @@ mod batching_tests {
     type F = Field64;
 
     fn random_poly(num_coefficients: usize) -> CoefficientList<F> {
-        let mut store = Vec::<F>::with_capacity(num_coefficients);
+        let mut store = FileVecUtil::with_capacity(num_coefficients);
         let mut rng = ark_std::rand::thread_rng();
         (0..num_coefficients).for_each(|_| store.push(F::rand(&mut rng)));
 
@@ -124,7 +120,12 @@ mod batching_tests {
         (0..batch_size).for_each(|_| poly_list.push(random_poly(num_coeffs)));
 
         // Construct a coefficient vector for linear sumcheck constraint
-        let weight_poly = CoefficientList::new((0..1 << num_variables).map(F::from).collect());
+        let weight_poly = CoefficientList::new(
+            FileVecUtil::collect_with_capacity(
+                1 << num_variables,
+                (0..1 << num_variables).map(F::from),
+            )
+        );
 
         // Generate `num_points` random points in the multilinear domain
         let points: Vec<_> = (0..num_points)
@@ -143,7 +144,7 @@ mod batching_tests {
         // Create a commitment to the polynomial and generate auxiliary witness data
         let committer = CommitmentWriter::new(params.clone());
         let batched_witness = committer
-            .commit_batch(&mut prover_state, &poly_list)
+            .commit_batch(&mut prover_state, poly_list)
             .unwrap();
 
         // Get the batched polynomial

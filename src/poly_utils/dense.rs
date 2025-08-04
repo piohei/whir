@@ -1,4 +1,6 @@
 use ark_ff::Field;
+use file_vec::{filevec, FileVec, FILE_ALLOCATOR};
+use crate::poly_utils::coeffs::CoefficientList;
 
 /// A univariate polynomial represented in coefficient form.
 ///
@@ -6,20 +8,28 @@ use ark_ff::Field;
 ///
 /// Designed for verifier use: avoids parallelism by enforcing sequential Horner evaluation.
 /// The verifier should be run on a cheap device.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WhirDensePolynomial<F: Field> {
     /// The coefficient of `x^i` is stored at location `i` in `self.coeffs`.
-    pub coeffs: Vec<F>,
+    pub coeffs: FileVec<F>,
+}
+
+impl<F: Field> Default for WhirDensePolynomial<F> {
+    fn default() -> Self {
+        Self {
+            coeffs: filevec![],
+        }
+    }
 }
 
 impl<F: Field> WhirDensePolynomial<F> {
     /// Constructs a new polynomial from a list of coefficients.
     pub(crate) fn from_coefficients_slice(coeffs: &[F]) -> Self {
-        Self::from_coefficients_vec(coeffs.to_vec())
+        Self::from_coefficients_vec(coeffs.to_vec_in(&*FILE_ALLOCATOR))
     }
 
     /// Constructs a new polynomial from a list of coefficients.
-    pub(crate) fn from_coefficients_vec(coeffs: Vec<F>) -> Self {
+    pub(crate) fn from_coefficients_vec(coeffs: FileVec<F>) -> Self {
         let mut result = Self { coeffs };
         // While there are zeros at the end of the coefficient vector, pop them off.
         result.truncate_leading_zeros();
@@ -64,11 +74,12 @@ mod tests {
 
     use super::*;
     use crate::crypto::fields::Field64;
+    use file_vec::filevec;
 
     #[test]
     fn test_zero_polynomial() {
         // A zero polynomial has no coefficients
-        let poly = WhirDensePolynomial::<Field64>::from_coefficients_vec(vec![]);
+        let poly = WhirDensePolynomial::<Field64>::from_coefficients_vec(filevec![]);
         assert!(poly.is_zero());
         assert_eq!(poly.evaluate(&Field64::from(42)), Field64::zero());
     }
@@ -77,7 +88,7 @@ mod tests {
     fn test_constant_polynomial() {
         // Polynomial: f(x) = 7
         let c0 = Field64::from(7);
-        let poly = WhirDensePolynomial::from_coefficients_vec(vec![c0]);
+        let poly = WhirDensePolynomial::from_coefficients_vec(filevec![c0]);
 
         // f(0)
         assert_eq!(poly.evaluate(&Field64::zero()), c0);
@@ -92,7 +103,7 @@ mod tests {
         // Polynomial: f(x) = 3 + 4x
         let c0 = Field64::from(3);
         let c1 = Field64::from(4);
-        let poly = WhirDensePolynomial::from_coefficients_vec(vec![c0, c1]);
+        let poly = WhirDensePolynomial::from_coefficients_vec(filevec![c0, c1]);
 
         // f(0)
         assert_eq!(poly.evaluate(&Field64::zero()), c0);
@@ -108,7 +119,7 @@ mod tests {
         let c0 = Field64::from(2);
         let c1 = Field64::from(0);
         let c2 = Field64::from(5);
-        let poly = WhirDensePolynomial::from_coefficients_vec(vec![c0, c1, c2]);
+        let poly = WhirDensePolynomial::from_coefficients_vec(filevec![c0, c1, c2]);
 
         // f(0)
         assert_eq!(poly.evaluate(&Field64::zero()), c0);
@@ -125,7 +136,7 @@ mod tests {
         let c1 = Field64::from(2);
         let c2 = Field64::from(3);
         let c3 = Field64::from(4);
-        let poly = WhirDensePolynomial::from_coefficients_vec(vec![c0, c1, c2, c3]);
+        let poly = WhirDensePolynomial::from_coefficients_vec(filevec![c0, c1, c2, c3]);
 
         // f(0)
         assert_eq!(poly.evaluate(&Field64::zero()), c0);
@@ -145,7 +156,7 @@ mod tests {
         let c0 = Field64::from(1);
         let c1 = Field64::from(2);
         let poly =
-            WhirDensePolynomial::from_coefficients_vec(vec![c0, c1, Field64::ZERO, Field64::ZERO]);
+            WhirDensePolynomial::from_coefficients_vec(filevec![c0, c1, Field64::ZERO, Field64::ZERO]);
 
         // Should be trimmed to degree 1
         assert_eq!(poly.coeffs.len(), 2);
@@ -154,15 +165,15 @@ mod tests {
 
     #[test]
     fn test_is_zero_various_cases() {
-        let zero_poly = WhirDensePolynomial::<Field64>::from_coefficients_vec(vec![]);
+        let zero_poly = WhirDensePolynomial::<Field64>::from_coefficients_vec(filevec![]);
         assert!(zero_poly.is_zero());
 
         let zero_poly_all_zeros =
-            WhirDensePolynomial::<Field64>::from_coefficients_vec(vec![Field64::ZERO; 5]);
+            WhirDensePolynomial::<Field64>::from_coefficients_vec(filevec![Field64::ZERO; 5]);
         assert!(zero_poly_all_zeros.is_zero());
 
         let non_zero_poly =
-            WhirDensePolynomial::<Field64>::from_coefficients_vec(vec![Field64::ONE]);
+            WhirDensePolynomial::<Field64>::from_coefficients_vec(filevec![Field64::ONE]);
         assert!(!non_zero_poly.is_zero());
     }
 }

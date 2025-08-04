@@ -13,7 +13,6 @@ use spongefish::{
     ByteDomainSeparator, BytesToUnitDeserialize, BytesToUnitSerialize, DomainSeparator,
     DuplexSpongeInterface, ProofError, ProofResult, ProverState, Unit, VerifierState,
 };
-
 use super::{digest::GenericDigest, IdentityDigestConverter};
 use crate::whir::{
     domainsep::DigestDomainSeparator,

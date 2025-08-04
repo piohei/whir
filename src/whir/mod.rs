@@ -13,28 +13,23 @@ mod tests {
     use spongefish::DomainSeparator;
     use spongefish_pow::blake3::Blake3PoW;
 
-    use crate::{
-        crypto::{
-            fields::{Field64, Field64_2},
-            merkle_tree::{
-                blake3::{Blake3Compress, Blake3LeafHash, Blake3MerkleTreeParams},
-                parameters::default_config,
-            },
+    use crate::{crypto::{
+        fields::{Field64, Field64_2},
+        merkle_tree::{
+            blake3::{Blake3Compress, Blake3LeafHash, Blake3MerkleTreeParams},
+            parameters::default_config,
         },
-        parameters::{FoldingFactor, MultivariateParameters, ProtocolParameters, SoundnessType},
-        poly_utils::{
-            coeffs::CoefficientList, evals::EvaluationsList, multilinear::MultilinearPoint,
-        },
-        utils::test_serde,
-        whir::{
-            committer::{CommitmentReader, CommitmentWriter},
-            domainsep::WhirDomainSeparator,
-            parameters::WhirConfig,
-            prover::Prover,
-            statement::{Statement, Weights},
-            verifier::Verifier,
-        },
-    };
+    }, parameters::{FoldingFactor, MultivariateParameters, ProtocolParameters, SoundnessType}, poly_utils::{
+        coeffs::CoefficientList, evals::EvaluationsList, multilinear::MultilinearPoint,
+    }, utils::test_serde, whir::{
+        committer::{CommitmentReader, CommitmentWriter},
+        domainsep::WhirDomainSeparator,
+        parameters::WhirConfig,
+        prover::Prover,
+        statement::{Statement, Weights},
+        verifier::Verifier,
+    }};
+    use file_vec::{filevec, FileVecUtil};
 
     /// Merkle tree configuration type for commitment layers.
     type MerkleConfig = Blake3MerkleTreeParams<F>;
@@ -97,7 +92,7 @@ mod tests {
         test_serde(&params);
 
         // Define the multilinear polynomial: constant 1 across all inputs
-        let polynomial = CoefficientList::new(vec![F::ONE; num_coeffs]);
+        let polynomial = CoefficientList::new(filevec![F::ONE; num_coeffs]);
 
         // Generate `num_points` random points in the multilinear domain
         let points: Vec<_> = (0..num_points)
@@ -116,9 +111,11 @@ mod tests {
 
         // Construct a coefficient vector for linear sumcheck constraint
         let input = CoefficientList::new(
-            (0..1 << num_variables)
-                .map(<EF as Field>::BasePrimeField::from)
-                .collect(),
+            FileVecUtil::collect_with_capacity(
+                1 << num_variables,
+                (0..1 << num_variables)
+                    .map(<EF as Field>::BasePrimeField::from)
+            ),
         );
 
         // Define weights for linear combination

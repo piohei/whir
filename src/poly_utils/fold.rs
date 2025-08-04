@@ -72,11 +72,8 @@ mod tests {
     use ark_ff::{AdditiveGroup, FftField, Field};
 
     use super::compute_fold;
-    use crate::{
-        crypto::fields::Field64,
-        ntt::{test_utils::transform_evaluations, transpose},
-        poly_utils::{coeffs::CoefficientList, multilinear::MultilinearPoint},
-    };
+    use crate::{crypto::fields::Field64, ntt::{test_utils::transform_evaluations, transpose}, poly_utils::{coeffs::CoefficientList, multilinear::MultilinearPoint}, FILE_ALLOCATOR};
+    use file_vec::FileVecUtil;
 
     type F = Field64;
 
@@ -84,7 +81,7 @@ mod tests {
     fn test_folding() {
         // Number of variables in the multilinear polynomial (5 → 32 coefficients)
         let num_variables = 5;
-        let num_coeffs = 1 << num_variables;
+        let num_coeffs: i32 = 1 << num_variables;
 
         // Total size of the evaluation domain
         let domain_size = 256;
@@ -94,7 +91,12 @@ mod tests {
         let folding_factor_exp = 1 << folding_factor;
 
         // Create a simple multilinear polynomial f(x₀, ..., x₄) = ∑ xᵢ
-        let poly = CoefficientList::new((0..num_coeffs).map(F::from).collect());
+        let poly = CoefficientList::new(
+            FileVecUtil::collect_with_capacity(
+                num_coeffs as usize,
+                (0..num_coeffs).map(F::from),
+            ),
+        );
 
         // Get the primitive root of unity for the domain
         let root_of_unity = F::get_root_of_unity(domain_size).unwrap();
@@ -145,7 +147,7 @@ mod tests {
     fn test_folding_optimised() {
         // Number of variables in the multilinear polynomial (2⁵ = 32 values)
         let num_variables = 5;
-        let num_coeffs = 1 << num_variables;
+        let num_coeffs: i32 = 1 << num_variables;
 
         // Set the domain size and folding factor (folds into groups of 8)
         let domain_size = 256;
@@ -153,7 +155,12 @@ mod tests {
         let folding_factor_exp: u64 = 1 << folding_factor;
 
         // Define the polynomial as f(x) = x for x in 0..32
-        let poly = CoefficientList::new((0..num_coeffs).map(F::from).collect());
+        let poly = CoefficientList::new(
+            FileVecUtil::collect_with_capacity(
+                num_coeffs as usize,
+                (0..num_coeffs).map(F::from)
+            )
+        );
 
         // Get root of unity and its inverse
         let root_of_unity = F::get_root_of_unity(domain_size).unwrap();
@@ -212,7 +219,7 @@ mod tests {
             );
 
             // Compute folded value using the processed evaluation and standard evaluation
-            let answer_processed = CoefficientList::new(domain_evaluations[span].to_vec())
+            let answer_processed = CoefficientList::new(domain_evaluations[span].to_vec_in(&*FILE_ALLOCATOR))
                 .evaluate(&MultilinearPoint(folding_randomness.clone()));
 
             // Assert that both answers match
