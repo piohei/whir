@@ -9,7 +9,7 @@ use spongefish::{
 };
 #[cfg(feature = "tracing")]
 use tracing::instrument;
-use file_vec::{filevec, FileVec, FileVecUtil};
+use file_vec::{filevec, FileVec};
 use crate::poly_utils::multilinear::MultilinearPoint;
 
 ///
@@ -30,7 +30,7 @@ where
     E: Fn(&MultilinearPoint<F>) -> F,
 {
     let num_samples = ood_points.len();
-    let mut ood_answers = FileVecUtil::with_capacity(ood_points.len());
+    let mut ood_answers = FileVec::with_capacity(ood_points.len());
 
     if num_samples > 0 {
         // Evaluate the function at each OOD point
@@ -69,7 +69,7 @@ where
         prover_state.fill_challenge_scalars(&mut ood_points)?;
         compute_ood_response(prover_state, &ood_points, num_variables, evaluate_fn)?
     } else {
-        FileVecUtil::new()
+        FileVec::new()
     };
 
     Ok((ood_points, ood_answers))

@@ -3,7 +3,7 @@
 
 use std::io::{Read, Write};
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize, Compress, SerializationError, Valid, Validate};
-use file_vec::{FileVec, FileVecUtil};
+use file_vec::FileVec;
 use serde::{de::Error as _, ser::Error as _, Deserialize as _, Deserializer, Serializer};
 
 pub fn serialize<T, S>(obj: &T, serializer: S) -> Result<S::Ok, S::Error>
@@ -98,7 +98,7 @@ impl<T: CanonicalDeserialize> CanonicalDeserialize for SerializableFileVec<T> {
         let len = u64::deserialize_with_mode(&mut reader, compress, validate)?
             .try_into()
             .map_err(|_| SerializationError::NotEnoughSpace)?;
-        let mut values = FileVecUtil::with_capacity(len);
+        let mut values = FileVec::with_capacity(len);
         for _ in 0..len {
             values.push(T::deserialize_with_mode(
                 &mut reader,

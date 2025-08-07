@@ -1,6 +1,3 @@
-#![feature(allocator_api)]
-#![feature(alloc_layout_extra)]
-
 pub mod ark_serde;
 pub mod cmdline_utils;
 pub mod crypto; // Crypto utils

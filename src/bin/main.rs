@@ -20,7 +20,6 @@ use whir::{
             HashCounter,
         },
     },
-    file_vec::FileVecUtil,
     parameters::{
         default_max_pow, FoldingFactor, MultivariateParameters, ProtocolParameters, SoundnessType,
     },
@@ -279,11 +278,9 @@ fn run_whir_as_ldt<F, MerkleConfig>(
     }
 
     let polynomial = CoefficientList::new(
-        FileVecUtil::collect_with_capacity(
-            num_coeffs as usize,
             (0..num_coeffs)
-                .map(<F as Field>::BasePrimeField::from),
-        )
+                .map(<F as Field>::BasePrimeField::from)
+                .collect(),
     );
 
     let whir_prover_time = Instant::now();
@@ -395,11 +392,9 @@ fn run_whir_pcs<F, MerkleConfig>(
     }
 
     let polynomial = CoefficientList::new(
-        FileVecUtil::collect_with_capacity(
-            num_coeffs as usize,
             (0..num_coeffs)
-                .map(<F as Field>::BasePrimeField::from),
-        )
+                .map(<F as Field>::BasePrimeField::from)
+                .collect(),
     );
     let whir_prover_time = Instant::now();
 
@@ -424,10 +419,7 @@ fn run_whir_pcs<F, MerkleConfig>(
     // Linear constraint
     for _ in 0..num_linear_constraints {
         let input = CoefficientList::new(
-            FileVecUtil::collect_with_capacity(
-                num_coeffs as usize,
-                (0..num_coeffs).map(F::from),
-            )
+                (0..num_coeffs).map(F::from).collect(),
         );
         let input: EvaluationsList<F> = input.clone().into();
 

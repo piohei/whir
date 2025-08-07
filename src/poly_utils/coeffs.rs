@@ -9,7 +9,7 @@ use {
 
 use super::{dense::WhirDensePolynomial, evals::EvaluationsList};
 use crate::{ntt::wavelet_transform, poly_utils::multilinear::MultilinearPoint};
-use file_vec::{filevec, FileVecUtil, FileVec};
+use file_vec::{filevec, FileVec};
 
 /// Represents a multilinear polynomial in coefficient form with `num_variables` variables.
 ///
@@ -108,7 +108,7 @@ where
     pub fn fold(&self, folding_randomness: &MultilinearPoint<F>) -> Self {
         let folding_factor = folding_randomness.num_variables();
         #[cfg(not(feature = "parallel"))]
-        let coeffs = FileVecUtil::collect_with_capacity(
+        let coeffs = FileVec::collect_with_capacity(
             self.coeffs.len(),
             self
                 .coeffs
@@ -116,7 +116,7 @@ where
                 .map(|coeffs| eval_multivariate(coeffs, &folding_randomness.0)),
         );
         #[cfg(feature = "parallel")]
-        let coeffs = FileVecUtil::par_collect_with_capacity(
+        let coeffs = FileVec::par_collect_with_capacity(
             self.coeffs.len(),
             self
                 .coeffs
@@ -162,7 +162,7 @@ impl<F> CoefficientList<F> {
     #[cfg_attr(feature = "tracing", instrument(skip_all, fields(size = self.coeffs.len())))]
     pub fn to_extension<E: Field<BasePrimeField = F>>(self) -> CoefficientList<E> {
         CoefficientList::new(
-            FileVecUtil::collect_with_capacity(
+            FileVec::collect_with_capacity(
                 self.coeffs.len(),
                 self.coeffs
                     .into_iter()
@@ -299,8 +299,7 @@ mod tests {
 
     use super::*;
     use crate::crypto::fields::{Field64, Field64_2};
-    use file_vec::FileVecUtil;
-    use crate::filevec;
+    use file_vec::filevec;
 
     type F = Field64;
     type E = Field64_2;
@@ -340,13 +339,13 @@ mod tests {
     #[test]
     fn test_folding_and_evaluation() {
         let num_variables = 10;
-        let coeffs = FileVecUtil::collect_with_capacity(
+        let coeffs = FileVec::collect_with_capacity(
             1 << num_variables,
             (0..(1 << num_variables)).map(F::from),
         );
         let coeffs_list = CoefficientList::new(coeffs);
 
-        let randomness = FileVecUtil::collect_with_capacity(
+        let randomness = FileVec::collect_with_capacity(
             num_variables,
             (0..num_variables).map(|i| F::from(35 * i as u64)),
         );

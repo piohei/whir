@@ -36,7 +36,6 @@ use whir::{
         utils::{DigestToUnitDeserialize, DigestToUnitSerialize},
     },
 };
-use file_vec::FileVecUtil;
 
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
@@ -261,11 +260,9 @@ fn run_whir<F, MerkleConfig>(
     };
 
     let polynomial = CoefficientList::new(
-        FileVecUtil::collect_with_capacity(
-            num_coeffs as usize,
             (0..num_coeffs)
-                .map(<F as Field>::BasePrimeField::from),
-        ),
+                .map(<F as Field>::BasePrimeField::from)
+                .collect()
     );
 
     let (

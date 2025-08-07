@@ -10,7 +10,6 @@ mod transpose;
 mod utils;
 mod wavelet;
 
-use std::vec;
 use ark_ff::FftField;
 #[cfg(feature = "tracing")]
 use tracing::instrument;

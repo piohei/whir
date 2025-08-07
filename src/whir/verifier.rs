@@ -17,7 +17,7 @@ use super::{
 use crate::{poly_utils::{coeffs::CoefficientList, multilinear::MultilinearPoint}, sumcheck::SumcheckPolynomial, utils::expand_randomness, whir::{
     utils::{get_challenge_stir_queries, DigestToUnitDeserialize},
 }};
-use file_vec::{FileVecUtil, FileVec, filevec};
+use file_vec::{FileVec, filevec};
 use crate::ark_serde::SerializableFileVec;
 use crate::whir::prover::SerializableRootPath;
 
@@ -289,7 +289,7 @@ where
 
         // Compute STIR Constraints
         let folds: FileVec<F> =
-            FileVecUtil::collect_with_capacity(
+            FileVec::collect_with_capacity(
                 answers.len(),
                 answers
                 .into_iter()

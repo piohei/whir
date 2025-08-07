@@ -24,7 +24,7 @@ use crate::{domain::Domain, ntt::interleaved_rs_encode, poly_utils::{coeffs::Coe
         DigestToUnitSerialize,
     },
 }};
-use file_vec::{FileVec, FILE_ALLOCATOR};
+use file_vec::FileVec;
 use crate::ark_serde::SerializableFileVec;
 
 pub type RootPath<F, MC> = (MultiPath<MC>, Vec<FileVec<F>>);
@@ -91,7 +91,7 @@ where
 
             let answers: Vec<_> = stir_indexes
                 .iter()
-                .map(|i| merkle_leaves[i * fold_sz..(i + 1) * fold_sz].to_vec_in(&*FILE_ALLOCATOR))
+                .map(|i| merkle_leaves[i * fold_sz..(i + 1) * fold_sz].into())
                 .collect();
 
             first_round_paths.push((paths, answers));
@@ -299,7 +299,7 @@ where
         let fold_size = 1 << folding_factor;
         let answers: Vec<_> = stir_challenges_indexes
             .iter()
-            .map(|i| round_state.prev_merkle_answers[i * fold_size..(i + 1) * fold_size].to_vec_in(&*FILE_ALLOCATOR))
+            .map(|i| round_state.prev_merkle_answers[i * fold_size..(i + 1) * fold_size].into())
             .map(|v| SerializableFileVec::new(v))
             .collect();
 

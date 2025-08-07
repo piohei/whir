@@ -17,7 +17,7 @@ use crate::{ntt::interleaved_rs_encode, poly_utils::coeffs::CoefficientList, whi
     parameters::WhirConfig,
     utils::{compute_ood_response, sample_ood_points, DigestToUnitSerialize},
 }};
-use file_vec::{FileAllocator, FileVec, FileVecUtil, FILE_ALLOCATOR};
+use file_vec::FileVec;
 
 /// Responsible for committing polynomials using a Merkle-based scheme.
 ///
@@ -78,11 +78,11 @@ where
         let folded_evals = {
             #[cfg(feature = "tracing")]
             let _span = span!(Level::INFO, "evals_to_extension", size = evals.len());
-            let mut res = FileVecUtil::with_capacity(evals.len());
+            let mut res = FileVec::with_capacity(evals.len());
             evals
                 .into_iter()
                 .map(F::from_base_prime_field)
-                .for_each(|v| res.push(v));
+                .for_each(|v| res.push(v)); // TODO(piotrh): collect should work here but doesn't
             res
         };
 
@@ -116,8 +116,8 @@ where
             polynomial: polynomial.to_extension(),
             merkle_tree,
             merkle_leaves: folded_evals,
-            ood_points: FileVecUtil::new(),
-            ood_answers: FileVecUtil::new(),
+            ood_points: FileVec::new(),
+            ood_answers: FileVec::new(),
             batching_data: Vec::new(),
             batching_randomness: F::zero(),
         })
@@ -188,7 +188,7 @@ where
                 },
             )?
             // .unwrap_or_default();
-            .unwrap_or(FileVecUtil::new());
+            .unwrap_or(FileVec::new());
 
         if witness_list.len() == 1 {
             // Without batching no extra step is needed
@@ -260,7 +260,7 @@ where
 
         let (first_witness, rest_witnesses) = witness_list.split_first().unwrap();
 
-        let mut batched_poly: FileVec<F> = first_witness.polynomial.coeffs().to_vec_in(&*FILE_ALLOCATOR);
+        let mut batched_poly: FileVec<F> = first_witness.polynomial.coeffs().into();
         let mut batched_oracle: FileVec<F> = first_witness.merkle_leaves.clone();
         let mut batched_ood_resp: FileVec<F> = first_witness.ood_answers.clone();
         let mut multiplier = batching_randomness;

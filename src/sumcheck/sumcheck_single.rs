@@ -17,7 +17,7 @@ use crate::{
     utils::eval_eq,
     whir::statement::Statement,
 };
-use file_vec::FileVecUtil;
+use file_vec::FileVec;
 
 /// Implements the single-round sumcheck protocol for verifying a multilinear polynomial evaluation.
 ///
@@ -286,7 +286,7 @@ where
                         //     .collect()
                         let evals = self.evaluation_of_p
                             .evals();
-                        FileVecUtil::par_collect_with_capacity(
+                        FileVec::par_collect_with_capacity(
                             evals.len() / 2,
                             evals
                                 .par_chunks_exact(2)
@@ -301,7 +301,7 @@ where
                         //     .collect()
                         let evals = self.weights
                             .evals();
-                        FileVecUtil::par_collect_with_capacity(
+                        FileVec::par_collect_with_capacity(
                             evals.len() / 2,
                             evals
                                 .par_chunks_exact(2)
@@ -319,7 +319,7 @@ where
                     {
                         let evals = self.evaluation_of_p
                             .evals();
-                        FileVecUtil::collect_with_capacity(
+                        FileVec::collect_with_capacity(
                             evals.len() / 2,
                             evals
                                 .chunks_exact(2)
@@ -334,7 +334,7 @@ where
                     {
                         let evals = self.weights
                             .evals();
-                        FileVecUtil::collect_with_capacity(
+                        FileVec::collect_with_capacity(
                             evals.len() / 2,
                             evals
                                 .chunks_exact(2)
@@ -355,7 +355,7 @@ where
             {
                 let evals = self.evaluation_of_p
                     .evals();
-                FileVecUtil::collect_with_capacity(
+                FileVec::collect_with_capacity(
                     evals.len() / 2,
                     evals
                         .chunks_exact(2)
@@ -370,7 +370,7 @@ where
             {
                 let evals = self.weights
                     .evals();
-                FileVecUtil::collect_with_capacity(
+                FileVec::collect_with_capacity(
                     evals.len() / 2,
                     evals
                         .chunks_exact(2)
@@ -391,6 +391,7 @@ mod tests {
     use core::slice;
 
     use ark_ff::AdditiveGroup;
+    use file_vec::filevec;
     use spongefish::{
         codecs::arkworks_algebra::FieldDomainSeparator, DefaultHash, DomainSeparator,
     };
@@ -400,7 +401,7 @@ mod tests {
     use crate::{crypto::fields::Field64 as F, poly_utils::{
         coeffs::CoefficientList, lagrange_iterator::LagrangePolynomialIterator,
         multilinear::MultilinearPoint,
-    }, filevec, whir::statement::Weights};
+    }, whir::statement::Weights};
 
     #[test]
     fn test_sumcheck_folding_factor_1() {

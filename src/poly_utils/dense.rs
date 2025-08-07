@@ -1,6 +1,5 @@
 use ark_ff::Field;
-use file_vec::{filevec, FileVec, FILE_ALLOCATOR};
-use crate::poly_utils::coeffs::CoefficientList;
+use file_vec::{filevec, FileVec};
 
 /// A univariate polynomial represented in coefficient form.
 ///
@@ -25,7 +24,7 @@ impl<F: Field> Default for WhirDensePolynomial<F> {
 impl<F: Field> WhirDensePolynomial<F> {
     /// Constructs a new polynomial from a list of coefficients.
     pub(crate) fn from_coefficients_slice(coeffs: &[F]) -> Self {
-        Self::from_coefficients_vec(coeffs.to_vec_in(&*FILE_ALLOCATOR))
+        Self::from_coefficients_vec(coeffs.into())
     }
 
     /// Constructs a new polynomial from a list of coefficients.
